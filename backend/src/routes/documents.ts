@@ -158,6 +158,25 @@ documentsRouter.get("/:id/content", async (req: AuthenticatedRequest, res) => {
   res.json({ content: fs.readFileSync(document.filePath, "utf-8") });
 });
 
+documentsRouter.post("/:id/reindex", async (req: AuthenticatedRequest, res) => {
+  const document = await prisma.document.findUnique({ where: { id: req.params.id } });
+  if (!document) {
+    res.status(404).json({ error: "Document not found" });
+    return;
+  }
+  if (!(await canEditDocument(req.user!.id, document))) {
+    res.status(403).json({ error: "You do not have permission to reindex this document" });
+    return;
+  }
+  if (!document.filePath) {
+    res.status(400).json({ error: "This document has no file content to index" });
+    return;
+  }
+
+  void triggerIndexing(document.id, document.filePath, document.sourceType);
+  res.status(202).json({ indexingStatus: "INDEXING" });
+});
+
 const updateDocumentSchema = z.object({
   title: z.string().min(1).optional(),
   description: z.string().optional(),

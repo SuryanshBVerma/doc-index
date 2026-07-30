@@ -127,6 +127,16 @@ describe("Documents API", () => {
       .set("Authorization", `Bearer ${outsiderToken}`);
     expect(outsiderContentRes.status).toBe(200); // PUBLIC access level
 
+    const reindexRes = await request(app)
+      .post(`/documents/${res.body.id}/reindex`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(reindexRes.status).toBe(202);
+
+    const outsiderReindexRes = await request(app)
+      .post(`/documents/${res.body.id}/reindex`)
+      .set("Authorization", `Bearer ${outsiderToken}`);
+    expect(outsiderReindexRes.status).toBe(403);
+
     fs.unlinkSync(tmpFile);
   });
 
