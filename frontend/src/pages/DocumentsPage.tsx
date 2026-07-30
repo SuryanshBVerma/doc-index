@@ -21,9 +21,14 @@ export function DocumentsPage() {
     <div>
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-xl font-semibold text-gray-800">Documents</h2>
-        <Link to="/documents/new" className="bg-blue-600 text-white text-sm px-3 py-2 rounded">
-          New document
-        </Link>
+        <div className="flex gap-2">
+          <Link to="/documents/upload" className="bg-white border text-sm px-3 py-2 rounded">
+            Upload
+          </Link>
+          <Link to="/documents/new" className="bg-blue-600 text-white text-sm px-3 py-2 rounded">
+            New document
+          </Link>
+        </div>
       </div>
 
       {documents.length === 0 ? (

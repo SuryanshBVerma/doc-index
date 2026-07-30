@@ -6,7 +6,9 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { DocumentReaderPage } from "./pages/DocumentReaderPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
 import { LoginPage } from "./pages/LoginPage";
+import { NewDocumentPage } from "./pages/NewDocumentPage";
 import { SignupPage } from "./pages/SignupPage";
+import { UploadDocumentPage } from "./pages/UploadDocumentPage";
 import { WorkspacesPage } from "./pages/WorkspacesPage";
 
 function App() {
@@ -19,6 +21,8 @@ function App() {
         <Route element={<AppShell />}>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/documents" element={<DocumentsPage />} />
+          <Route path="/documents/new" element={<NewDocumentPage />} />
+          <Route path="/documents/upload" element={<UploadDocumentPage />} />
           <Route path="/documents/:id" element={<DocumentReaderPage />} />
           <Route path="/workspaces" element={<WorkspacesPage />} />
         </Route>
