@@ -33,7 +33,7 @@ pageindex_store/
 # Logs
 *.log
 
-# Planning / scratch docs (not part of the shipped project)
+# Planning / scratch docs 
 initial-plan.md
 *.plan.md
 PLAN.md
