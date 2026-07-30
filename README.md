@@ -44,6 +44,28 @@ service), the PageIndex microservice, the backend API, and the frontend.
 The backend automatically applies database migrations (`prisma migrate deploy`) on startup, so a
 fresh Postgres instance is ready to use immediately.
 
+## Alternative: run with .NET Aspire
+
+`docker compose` above is the primary, documented, CI-tested way to run this project. An optional
+[.NET Aspire](https://aspire.dev/) AppHost is also included under `aspire/Doc-Index.AppHost` for
+developers who prefer Aspire's dashboard (live logs/traces/resource graph across every service,
+including the Node, Python, and container resources) over `docker compose logs`.
+
+Requires the [.NET SDK](https://dotnet.microsoft.com/download) (10.0+) in addition to Docker:
+
+```powershell
+cd aspire/Doc-Index.AppHost
+dotnet run
+```
+
+This builds and starts the same five resources (Postgres, Ollama, pageindex-service, backend,
+frontend) as containers via Docker, wired together the same way as `docker-compose.yml`. Open the
+dashboard URL printed in the console to see live status, logs, and the exact host ports Aspire
+assigned (they're randomized per run — check the dashboard rather than assuming fixed ports).
+
+Note: the AppHost doesn't reproduce the `ollama-pull` one-shot model-pull step; pull the model
+manually once via `docker exec <ollama-container> ollama pull qwen2.5:3b-instruct` if needed.
+
 ## Configuration
 
 All configuration lives in `.env` (see `.env.example` for every documented value):
