@@ -20,6 +20,16 @@ export function DocumentReaderPage() {
 
   useEffect(() => {
     if (!id || !document) return;
+    if (document.indexingStatus === "PENDING" || document.indexingStatus === "INDEXING") {
+      const interval = setInterval(() => {
+        getDocument(id).then(setDocument);
+      }, 3000);
+      return () => clearInterval(interval);
+    }
+  }, [id, document]);
+
+  useEffect(() => {
+    if (!id || !document) return;
     if (document.sourceType === "MARKDOWN") {
       getDocumentContent(id)
         .then(setContent)
