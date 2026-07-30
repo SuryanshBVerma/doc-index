@@ -38,7 +38,9 @@ async def build_tree(document_id: str, file_path: str, source_type: SourceType) 
         tree = await md_to_tree(
             md_path=file_path,
             if_thinning=False,
+            min_token_threshold=5000,
             if_add_node_summary=opt.if_add_node_summary,
+            summary_token_threshold=200,
             model=opt.model,
             if_add_doc_description=opt.if_add_doc_description,
             if_add_node_text=True,
