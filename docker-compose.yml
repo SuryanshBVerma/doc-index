@@ -55,6 +55,7 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b-instruct}
       STORAGE_PATH: /data/storage
       PAGEINDEX_STORE_PATH: /data/pageindex_store
+      PAGEINDEX_SERVICE_URL: http://pageindex-service:8001
     volumes:
       - storage:/data/storage
       - pageindex_store:/data/pageindex_store
@@ -63,8 +64,33 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      pageindex-service:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:4000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  pageindex-service:
+    build:
+      context: .
+      dockerfile: docker/pageindex-service.Dockerfile
+    restart: unless-stopped
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b-instruct}
+      PAGEINDEX_STORE_PATH: /data/pageindex_store
+    volumes:
+      - storage:/data/storage
+      - pageindex_store:/data/pageindex_store
+    ports:
+      - "8001:8001"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8001/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
