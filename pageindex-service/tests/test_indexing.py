@@ -17,18 +17,12 @@ def _tmp_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 @pytest.mark.asyncio
 async def test_build_tree_markdown_persists_and_returns_status(monkeypatch, tmp_path):
-    sample_tree = {"title": "Doc", "node_id": "0000", "nodes": []}
+    sample_tree = {"doc_name": "doc", "line_count": 1, "structure": [{"title": "Doc", "node_id": "0000", "nodes": []}]}
 
     async def fake_md_to_tree(**kwargs):
         return sample_tree
 
     monkeypatch.setattr("pageindex.page_index_md.md_to_tree", fake_md_to_tree)
-    monkeypatch.setattr(
-        "pageindex.utils.ConfigLoader.load",
-        lambda self, opts: type(
-            "Opt", (), {"if_add_node_summary": True, "if_add_doc_description": True, "model": "x"}
-        )(),
-    )
 
     md_file = tmp_path / "doc.md"
     md_file.write_text("# Hello")
@@ -49,15 +43,9 @@ def test_load_tree_returns_none_when_missing():
 @pytest.mark.asyncio
 async def test_build_tree_failure_propagates(monkeypatch, tmp_path):
     async def failing_md_to_tree(**kwargs):
-        raise RuntimeError("LLM unavailable")
+        raise RuntimeError("parse error")
 
     monkeypatch.setattr("pageindex.page_index_md.md_to_tree", failing_md_to_tree)
-    monkeypatch.setattr(
-        "pageindex.utils.ConfigLoader.load",
-        lambda self, opts: type(
-            "Opt", (), {"if_add_node_summary": True, "if_add_doc_description": True, "model": "x"}
-        )(),
-    )
 
     md_file = tmp_path / "doc.md"
     md_file.write_text("# Hello")

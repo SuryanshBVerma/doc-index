@@ -18,7 +18,7 @@ def _flatten_nodes(document_id: str, node: dict[str, Any], path: list[str]) -> l
             "section_path": " > ".join(current_path),
             "title": title,
             "summary": node.get("summary", ""),
-            "page_ref": node.get("start_index"),
+            "page_ref": node.get("start_index", node.get("line_num")),
             "text": node.get("text", ""),
         }
     ]
@@ -34,7 +34,8 @@ def _collect_candidate_nodes(document_ids: list[str]) -> list[dict[str, Any]]:
         if not payload:
             continue
         tree = payload["tree"]
-        roots = tree if isinstance(tree, list) else [tree]
+        roots = tree.get("structure", tree) if isinstance(tree, dict) else tree
+        roots = roots if isinstance(roots, list) else [roots]
         for root in roots:
             candidates.extend(_flatten_nodes(document_id, root, []))
     return candidates

@@ -36,7 +36,7 @@ services:
         condition: service_healthy
     environment:
       OLLAMA_BASE_URL: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b-instruct}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b-instruct}
     entrypoint: ["/bin/sh", "/scripts/ollama-pull-entrypoint.sh"]
     volumes:
       - ./docker/ollama-pull-entrypoint.sh:/scripts/ollama-pull-entrypoint.sh:ro
@@ -52,7 +52,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-docindex}:${POSTGRES_PASSWORD:-docindex}@postgres:5432/${POSTGRES_DB:-docindex}
       JWT_SECRET: ${JWT_SECRET:-change-me}
       OLLAMA_BASE_URL: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b-instruct}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b-instruct}
       STORAGE_PATH: /data/storage
       PAGEINDEX_STORE_PATH: /data/pageindex_store
       PAGEINDEX_SERVICE_URL: http://pageindex-service:8001
@@ -79,7 +79,7 @@ services:
     restart: unless-stopped
     environment:
       OLLAMA_BASE_URL: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b-instruct}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b-instruct}
       PAGEINDEX_STORE_PATH: /data/pageindex_store
     volumes:
       - storage:/data/storage
