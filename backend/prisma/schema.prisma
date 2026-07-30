@@ -1,0 +1,125 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum WorkspaceRole {
+  MEMBER
+  ADMIN
+}
+
+enum AccessLevel {
+  PRIVATE
+  TEAM
+  PUBLIC
+}
+
+enum DocumentSourceType {
+  MARKDOWN
+  PDF
+}
+
+enum IndexingStatus {
+  PENDING
+  INDEXING
+  READY
+  FAILED
+}
+
+enum DocumentPermissionLevel {
+  VIEW
+  EDIT
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ownedWorkspaces   Workspace[]         @relation("WorkspaceOwner")
+  workspaceMembers  WorkspaceMember[]
+  ownedDocuments    Document[]          @relation("DocumentOwner")
+  documentGrants    DocumentPermission[]
+
+  @@map("users")
+}
+
+model Workspace {
+  id        String   @id @default(uuid())
+  name      String
+  ownerId   String
+  owner     User     @relation("WorkspaceOwner", fields: [ownerId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members   WorkspaceMember[]
+  documents Document[]
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id          String        @id @default(uuid())
+  workspaceId String
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        WorkspaceRole @default(MEMBER)
+  createdAt   DateTime      @default(now())
+
+  @@unique([workspaceId, userId])
+  @@map("workspace_members")
+}
+
+model Document {
+  id               String             @id @default(uuid())
+  title            String
+  description      String?
+  tags             String[]           @default([])
+  ownerId          String
+  owner            User               @relation("DocumentOwner", fields: [ownerId], references: [id])
+  workspaceId      String?
+  workspace        Workspace?         @relation(fields: [workspaceId], references: [id])
+  accessLevel      AccessLevel        @default(PRIVATE)
+  sourceType       DocumentSourceType @default(MARKDOWN)
+  filePath         String?
+  indexingStatus   IndexingStatus     @default(PENDING)
+  pageIndexDocId   String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  permissions DocumentPermission[]
+
+  @@index([ownerId])
+  @@index([workspaceId])
+  @@map("documents")
+}
+
+model DocumentPermission {
+  id         String                  @id @default(uuid())
+  documentId String
+  document   Document                @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission DocumentPermissionLevel @default(VIEW)
+  createdAt  DateTime                @default(now())
+
+  @@unique([documentId, userId])
+  @@map("document_permissions")
+}
