@@ -3,8 +3,11 @@
 import { ProtectedRoute } from "./auth/ProtectedRoute";
 import { AppShell } from "./layout/AppShell";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DocumentReaderPage } from "./pages/DocumentReaderPage";
+import { DocumentsPage } from "./pages/DocumentsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
+import { WorkspacesPage } from "./pages/WorkspacesPage";
 
 function App() {
   return (
@@ -15,6 +18,9 @@ function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="/" element={<DashboardPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
+          <Route path="/documents/:id" element={<DocumentReaderPage />} />
+          <Route path="/workspaces" element={<WorkspacesPage />} />
         </Route>
       </Route>
 
