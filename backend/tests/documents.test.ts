@@ -67,6 +67,22 @@ describe("Documents API", () => {
     expect(res.status).toBe(403);
   });
 
+  it("denies an outsider from fetching a private document's content", async () => {
+    const res = await request(app)
+      .get(`/documents/${privateDocId}/content`)
+      .set("Authorization", `Bearer ${outsiderToken}`);
+
+    expect(res.status).toBe(403);
+  });
+
+  it("returns 404 for content when no file exists on a document created without content", async () => {
+    const res = await request(app)
+      .get(`/documents/${privateDocId}/content`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+
+    expect(res.status).toBe(404);
+  });
+
   it("allows the owner to view their private document", async () => {
     const res = await request(app)
       .get(`/documents/${privateDocId}`)
@@ -99,6 +115,17 @@ describe("Documents API", () => {
     expect(res.body.sourceType).toBe("MARKDOWN");
     expect(res.body.indexingStatus).toBe("PENDING");
     expect(fs.existsSync(res.body.filePath)).toBe(true);
+
+    const contentRes = await request(app)
+      .get(`/documents/${res.body.id}/content`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(contentRes.status).toBe(200);
+    expect(contentRes.body.content).toBe("# Hello world");
+
+    const outsiderContentRes = await request(app)
+      .get(`/documents/${res.body.id}/content`)
+      .set("Authorization", `Bearer ${outsiderToken}`);
+    expect(outsiderContentRes.status).toBe(200); // PUBLIC access level
 
     fs.unlinkSync(tmpFile);
   });
