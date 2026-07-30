@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+build/
+.vite/
+
+# Env
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+
+# Docker/data volumes (local only)
+docker/data/
+storage/
+pageindex_store/
+
+# Logs
+*.log
+
+# Planning / scratch docs (not part of the shipped project)
+initial-plan.md
+*.plan.md
+PLAN.md
