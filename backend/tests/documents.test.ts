@@ -7,6 +7,10 @@ import { createApp } from "../src/app";
 import { config } from "../src/config";
 import { prisma } from "../src/db";
 
+jest.mock("../src/services/pageIndexClient", () => ({
+  indexDocument: jest.fn().mockResolvedValue({ document_id: "mock", status: "ready" }),
+}));
+
 const app = createApp();
 
 describe("Documents API", () => {

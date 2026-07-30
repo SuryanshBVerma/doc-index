@@ -12,4 +12,5 @@ export const config = {
   ollamaModel: process.env.OLLAMA_MODEL ?? "qwen2.5:7b-instruct",
   storagePath: process.env.STORAGE_PATH ?? "./storage",
   pageIndexStorePath: process.env.PAGEINDEX_STORE_PATH ?? "./pageindex_store",
+  pageIndexServiceUrl: process.env.PAGEINDEX_SERVICE_URL ?? "http://localhost:8001",
 };
