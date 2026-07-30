@@ -9,8 +9,31 @@ import { config } from "../config";
 import { prisma } from "../db";
 import { AuthenticatedRequest, requireAuth } from "../middleware/auth";
 import { canEditDocument, canViewDocument, getAccessibleDocumentIds } from "../services/permissions";
+import { indexDocument } from "../services/pageIndexClient";
 
 export const documentsRouter = Router();
+
+async function triggerIndexing(documentId: string, filePath: string, sourceType: "MARKDOWN" | "PDF") {
+  try {
+    await prisma.document.update({
+      where: { id: documentId },
+      data: { indexingStatus: "INDEXING" },
+    });
+    const result = await indexDocument(documentId, filePath, sourceType);
+    await prisma.document.update({
+      where: { id: documentId },
+      data: {
+        indexingStatus: result.status === "ready" ? "READY" : "FAILED",
+        pageIndexDocId: result.status === "ready" ? documentId : null,
+      },
+    });
+  } catch {
+    await prisma.document.update({
+      where: { id: documentId },
+      data: { indexingStatus: "FAILED" },
+    });
+  }
+}
 
 documentsRouter.use(requireAuth);
 
@@ -35,6 +58,7 @@ const createDocumentSchema = z.object({
   tags: z.array(z.string()).default([]),
   accessLevel: z.enum(["PRIVATE", "TEAM", "PUBLIC"]).default("PRIVATE"),
   workspaceId: z.string().optional(),
+  content: z.string().optional(),
 });
 
 documentsRouter.post("/", async (req: AuthenticatedRequest, res) => {
@@ -43,7 +67,7 @@ documentsRouter.post("/", async (req: AuthenticatedRequest, res) => {
     res.status(400).json({ error: parsed.error.flatten() });
     return;
   }
-  const { title, description, tags, accessLevel, workspaceId } = parsed.data;
+  const { title, description, tags, accessLevel, workspaceId, content } = parsed.data;
   const userId = req.user!.id;
 
   if (accessLevel === "TEAM" && !workspaceId) {
@@ -61,6 +85,12 @@ documentsRouter.post("/", async (req: AuthenticatedRequest, res) => {
     }
   }
 
+  let filePath: string | undefined;
+  if (content !== undefined) {
+    filePath = path.join(config.storagePath, `${Date.now()}-${Math.random().toString(36).slice(2)}.md`);
+    fs.writeFileSync(filePath, content);
+  }
+
   const document = await prisma.document.create({
     data: {
       title,
@@ -70,9 +100,14 @@ documentsRouter.post("/", async (req: AuthenticatedRequest, res) => {
       workspaceId,
       ownerId: userId,
       sourceType: "MARKDOWN",
+      filePath,
       indexingStatus: "PENDING",
     },
   });
+
+  if (filePath) {
+    void triggerIndexing(document.id, filePath, "MARKDOWN");
+  }
 
   res.status(201).json(document);
 });
@@ -218,6 +253,8 @@ documentsRouter.post("/upload", handleUpload, async (req: AuthenticatedRequest, 
       indexingStatus: "PENDING",
     },
   });
+
+  void triggerIndexing(document.id, document.filePath!, sourceType);
 
   res.status(201).json(document);
 });
