@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
-import { getDocument, getDocumentContent } from "../api/documents";
+import { getDocument, getDocumentContent, reindexDocument } from "../api/documents";
 import type { DocumentSummary } from "../api/documents";
 import { AccessLevelBadge, IndexingStatusBadge } from "../components/Badges";
 
@@ -40,12 +40,26 @@ export function DocumentReaderPage() {
   if (error) return <p className="text-red-600">{error}</p>;
   if (!document) return <p className="text-gray-500">Loading document...</p>;
 
+  async function handleRetryIndexing() {
+    if (!id) return;
+    await reindexDocument(id);
+    getDocument(id).then(setDocument);
+  }
+
   return (
     <div className="max-w-3xl">
       <div className="flex items-center gap-2 mb-2">
         <h2 className="text-xl font-semibold text-gray-800">{document.title}</h2>
         <AccessLevelBadge level={document.accessLevel} />
         <IndexingStatusBadge status={document.indexingStatus} />
+        {document.indexingStatus === "FAILED" && (
+          <button
+            onClick={handleRetryIndexing}
+            className="text-xs text-blue-600 hover:underline"
+          >
+            Retry indexing
+          </button>
+        )}
       </div>
       {document.description && <p className="text-gray-500 mb-4">{document.description}</p>}
 
