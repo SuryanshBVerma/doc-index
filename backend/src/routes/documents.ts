@@ -134,6 +134,30 @@ documentsRouter.get("/:id", async (req: AuthenticatedRequest, res) => {
   res.json(document);
 });
 
+documentsRouter.get("/:id/content", async (req: AuthenticatedRequest, res) => {
+  const document = await prisma.document.findUnique({ where: { id: req.params.id } });
+  if (!document) {
+    res.status(404).json({ error: "Document not found" });
+    return;
+  }
+  if (!(await canViewDocument(req.user!.id, document))) {
+    res.status(403).json({ error: "You do not have access to this document" });
+    return;
+  }
+  if (!document.filePath || !fs.existsSync(document.filePath)) {
+    res.status(404).json({ error: "No file content available for this document" });
+    return;
+  }
+
+  if (document.sourceType === "PDF") {
+    res.setHeader("Content-Type", "application/pdf");
+    fs.createReadStream(document.filePath).pipe(res);
+    return;
+  }
+
+  res.json({ content: fs.readFileSync(document.filePath, "utf-8") });
+});
+
 const updateDocumentSchema = z.object({
   title: z.string().min(1).optional(),
   description: z.string().optional(),
