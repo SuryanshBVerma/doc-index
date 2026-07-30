@@ -1,8 +1,9 @@
 import cors from "cors";
-import express, { Express } from "express";
+import express, { Express, NextFunction, Request, Response } from "express";
 
 import { requireAuth, AuthenticatedRequest } from "./middleware/auth";
 import { authRouter } from "./routes/auth";
+import { documentsRouter } from "./routes/documents";
 import { workspacesRouter } from "./routes/workspaces";
 
 export function createApp(): Express {
@@ -17,9 +18,15 @@ export function createApp(): Express {
 
   app.use("/auth", authRouter);
   app.use("/workspaces", workspacesRouter);
+  app.use("/documents", documentsRouter);
 
   app.get("/me", requireAuth, (req: AuthenticatedRequest, res) => {
     res.json({ user: req.user });
+  });
+
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    res.status(400).json({ error: err.message });
   });
 
   return app;
