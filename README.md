@@ -50,9 +50,11 @@ All configuration lives in `.env` (see `.env.example` for every documented value
 
 - `DATABASE_URL`, `POSTGRES_*` — Postgres connection
 - `JWT_SECRET`, `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL` — auth token settings
-- `OLLAMA_BASE_URL`, `OLLAMA_MODEL` — LLM provider; change `OLLAMA_MODEL` to swap models (e.g.
-  `llama3.1:8b`) without any code changes — the `ollama-pull` service will pull the new model on
-  next `docker compose up`
+- `OLLAMA_BASE_URL`, `OLLAMA_MODEL` — LLM provider; default is `qwen2.5:3b-instruct`, chosen to run
+  well on modest hardware (no GPU required). Change `OLLAMA_MODEL` to swap models (e.g.
+  `qwen2.5:1.5b-instruct` for even lighter machines, or `qwen2.5:7b-instruct`/`llama3.1:8b` if you
+  have more RAM/a GPU) without any code changes — the `ollama-pull` service will pull the new model
+  on next `docker compose up`
 - `STORAGE_PATH`, `PAGEINDEX_STORE_PATH` — where uploaded files and PageIndex tree indexes are
   stored inside the containers (backed by named volumes)
 - `PAGEINDEX_SERVICE_URL` — how the backend reaches the PageIndex microservice

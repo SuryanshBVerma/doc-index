@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-MODEL="${OLLAMA_MODEL:-qwen2.5:7b-instruct}"
+MODEL="${OLLAMA_MODEL:-qwen2.5:3b-instruct}"
 HOST="${OLLAMA_BASE_URL:-http://ollama:11434}"
 
 echo "Waiting for Ollama at ${HOST}..."
