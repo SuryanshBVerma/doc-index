@@ -256,6 +256,7 @@ const updateDocumentSchema = z.object({
   description: z.string().optional(),
   tags: z.array(z.string()).optional(),
   accessLevel: z.enum(["PRIVATE", "TEAM", "PUBLIC"]).optional(),
+  workspaceId: z.string().nullable().optional(),
 });
 
 documentsRouter.patch("/:id", async (req: AuthenticatedRequest, res) => {
@@ -264,20 +265,42 @@ documentsRouter.patch("/:id", async (req: AuthenticatedRequest, res) => {
     res.status(404).json({ error: "Document not found" });
     return;
   }
-  if (!(await canEditDocument(req.user!.id, document))) {
-    res.status(403).json({ error: "You do not have permission to edit this document" });
-    return;
-  }
-
   const parsed = updateDocumentSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.flatten() });
     return;
   }
+  if (parsed.data.accessLevel !== undefined && document.ownerId !== req.user!.id) {
+    res.status(403).json({ error: "Only the document owner can change access level" });
+    return;
+  }
+  if (!(await canEditDocument(req.user!.id, document))) {
+    res.status(403).json({ error: "You do not have permission to edit this document" });
+    return;
+  }
+
+  const { workspaceId, accessLevel } = parsed.data;
+  const nextAccessLevel = accessLevel ?? document.accessLevel;
+  const nextWorkspaceId = nextAccessLevel === "TEAM"
+    ? (workspaceId === undefined ? document.workspaceId : workspaceId)
+    : null;
+  if (nextAccessLevel === "TEAM" && !nextWorkspaceId) {
+    res.status(400).json({ error: "workspaceId is required for TEAM access level" });
+    return;
+  }
+  if (nextWorkspaceId) {
+    const membership = await prisma.workspaceMember.findUnique({
+      where: { workspaceId_userId: { workspaceId: nextWorkspaceId, userId: req.user!.id } },
+    });
+    if (!membership) {
+      res.status(403).json({ error: "Not a member of the specified workspace" });
+      return;
+    }
+  }
 
   const updated = await prisma.document.update({
     where: { id: document.id },
-    data: parsed.data,
+    data: { ...parsed.data, workspaceId: nextWorkspaceId },
   });
   res.json(updated);
 });

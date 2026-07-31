@@ -10,7 +10,10 @@ import {
   revokeDocumentPermission,
   reindexDocument,
   setDocumentPermission,
+  updateDocument,
 } from "../api/documents";
+import { listWorkspaces } from "../api/workspaces";
+import type { Workspace } from "../api/workspaces";
 import type { DocumentPermission, DocumentSummary } from "../api/documents";
 import { AccessLevelBadge, IndexingStatusBadge } from "../components/Badges";
 
@@ -25,6 +28,9 @@ export function DocumentReaderPage() {
   const [permissionLevel, setPermissionLevel] = useState<"VIEW" | "EDIT">("VIEW");
   const [permissionError, setPermissionError] = useState<string | null>(null);
   const [permissionBusy, setPermissionBusy] = useState(false);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [accessBusy, setAccessBusy] = useState(false);
+  const [accessError, setAccessError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -51,6 +57,10 @@ export function DocumentReaderPage() {
       .then(setPermissions)
       .catch(() => setPermissionError("Could not load document permissions."));
   }, [id, isOwner]);
+
+  useEffect(() => {
+    if (isOwner) listWorkspaces().then(setWorkspaces).catch(() => undefined);
+  }, [isOwner]);
 
   useEffect(() => {
     if (!id || !document) return;
@@ -106,6 +116,20 @@ export function DocumentReaderPage() {
     }
   }
 
+  async function handleAccessChange(accessLevel: DocumentSummary["accessLevel"], workspaceId: string | null) {
+    if (!id || !isOwner) return;
+    setAccessBusy(true);
+    setAccessError(null);
+    try {
+      const updated = await updateDocument(id, { accessLevel, workspaceId });
+      setDocument(updated);
+    } catch {
+      setAccessError("Could not update document access. Choose a workspace for team access.");
+    } finally {
+      setAccessBusy(false);
+    }
+  }
+
   return (
     <div className="max-w-3xl">
       <div className="flex items-center gap-2 mb-2">
@@ -141,7 +165,24 @@ export function DocumentReaderPage() {
       </div>
 
       {isOwner && (
-        <section className="mt-6 bg-white rounded-lg shadow p-6">
+        <section className="studio-card mt-6 p-6">
+          <p className="eyebrow mb-2">Sharing settings</p>
+          <h3 className="text-lg font-semibold text-slate-900">Who can access this document?</h3>
+          <p className="mt-1 text-sm text-slate-500">Change the broad access level, or add individual people below.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="text-sm font-medium text-slate-700">Access level
+              <select value={document.accessLevel} disabled={accessBusy} onChange={(e) => handleAccessChange(e.target.value as DocumentSummary["accessLevel"], e.target.value === "TEAM" ? document.workspaceId : null)} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm">
+                <option value="PRIVATE">Private · only you</option><option value="TEAM">Team workspace</option><option value="PUBLIC">Public · signed-in users</option>
+              </select>
+            </label>
+            {document.accessLevel === "TEAM" && <label className="text-sm font-medium text-slate-700">Workspace
+              <select value={document.workspaceId ?? ""} disabled={accessBusy} onChange={(e) => handleAccessChange("TEAM", e.target.value || null)} className="mt-2 min-h-11 w-full rounded-xl border border-teal-300 bg-teal-50 px-3 text-sm">
+                <option value="">Select workspace</option>{workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
+              </select>
+            </label>}
+          </div>
+          {accessError && <p className="mt-3 text-sm text-red-600">{accessError}</p>}
+          <div className="my-6 border-t border-slate-100" />
           <h3 className="text-lg font-semibold text-gray-800">People with direct access</h3>
           <p className="text-sm text-gray-500 mt-1">
             Direct access applies in addition to the document&apos;s {document.accessLevel.toLowerCase()} setting.

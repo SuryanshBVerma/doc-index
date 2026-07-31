@@ -39,6 +39,14 @@ export async function reindexDocument(id: string): Promise<void> {
   await apiClient.post(`/documents/${id}/reindex`);
 }
 
+export async function updateDocument(
+  id: string,
+  payload: { accessLevel?: AccessLevel; workspaceId?: string | null },
+): Promise<DocumentSummary> {
+  const res = await apiClient.patch(`/documents/${id}`, payload);
+  return res.data;
+}
+
 export async function getDocumentContent(id: string): Promise<string> {
   const res = await apiClient.get(`/documents/${id}/content`);
   return res.data.content;
