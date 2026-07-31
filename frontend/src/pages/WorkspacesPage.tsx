@@ -51,28 +51,30 @@ export function WorkspacesPage() {
   }
 
   return (
-    <div className="grid grid-cols-2 gap-6">
-      <div>
-        <h2 className="text-xl font-semibold text-gray-800 mb-4">Workspaces</h2>
-        <form onSubmit={handleCreate} className="flex gap-2 mb-4">
+    <div className="mx-auto max-w-6xl">
+      <div className="mb-8"><p className="eyebrow mb-2">Shared access</p><h2 className="page-title mb-2">Team workspaces</h2><p className="max-w-2xl text-sm leading-6 text-slate-500">Create a shared space, invite teammates by email, then choose that workspace when you upload a document with Team access.</p></div>
+      <div className="grid gap-6 lg:grid-cols-[0.85fr_1.15fr]">
+      <div className="studio-card p-6">
+        <div className="mb-5 flex items-center justify-between"><h3 className="text-lg font-semibold text-slate-900">Your spaces</h3><span className="text-xs text-slate-400">{workspaces.length} total</span></div>
+        <form onSubmit={handleCreate} className="mb-5 flex gap-2">
           <input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder="New workspace name"
-            className="border rounded px-3 py-2 flex-1"
+            placeholder="e.g. Product team"
+            className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm outline-none focus:border-teal-500 focus:bg-white"
           />
-          <button className="bg-blue-600 text-white px-3 py-2 rounded text-sm">Create</button>
+          <button className="rounded-xl bg-[#17212b] px-4 text-sm font-semibold text-white">Create</button>
         </form>
         <ul className="space-y-2">
           {workspaces.map((ws) => (
             <li key={ws.id}>
               <button
                 onClick={() => setSelectedId(ws.id)}
-                className={`w-full text-left px-3 py-2 rounded ${
-                  selectedId === ws.id ? "bg-blue-100" : "bg-white hover:bg-gray-100"
+                  className={`w-full rounded-xl border px-4 py-3 text-left transition ${
+                    selectedId === ws.id ? "border-teal-300 bg-teal-50" : "border-slate-100 bg-white hover:border-teal-200 hover:bg-slate-50"
                 }`}
               >
-                {ws.name}
+                <span className="block font-semibold text-slate-800">{ws.name}</span><span className="mt-1 block text-xs text-slate-400">{ws.members.length} member{ws.members.length === 1 ? "" : "s"}</span>
               </button>
             </li>
           ))}
@@ -80,28 +82,28 @@ export function WorkspacesPage() {
       </div>
 
       {selectedId && (
-        <div>
-          <h3 className="text-lg font-semibold text-gray-800 mb-4">Members</h3>
+        <div className="studio-card p-6">
+          <p className="eyebrow mb-2">Access roster</p><h3 className="text-xl font-semibold text-slate-900 mb-1">Workspace members</h3><p className="mb-5 text-sm text-slate-500">Everyone listed here can read documents assigned to this workspace.</p>
           {error && <p className="text-red-600 text-sm mb-2">{error}</p>}
-          <form onSubmit={handleAddMember} className="flex gap-2 mb-4">
+          <form onSubmit={handleAddMember} className="mb-5 flex gap-2">
             <input
               type="email"
               value={memberEmail}
               onChange={(e) => setMemberEmail(e.target.value)}
-              placeholder="member@example.com"
-              className="border rounded px-3 py-2 flex-1"
+              placeholder="teammate@example.com"
+              className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm outline-none focus:border-teal-500 focus:bg-white"
             />
-            <button className="bg-blue-600 text-white px-3 py-2 rounded text-sm">Add</button>
+            <button className="rounded-xl bg-[#d7a84f] px-4 text-sm font-semibold text-[#17212b]">Invite</button>
           </form>
           <ul className="space-y-1">
             {members.map((m) => (
-              <li key={m.id} className="bg-white px-3 py-2 rounded shadow-sm text-sm">
-                {m.user.name} ({m.user.email}) — {m.role}
+              <li key={m.id} className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-sm">
+                <span><span className="block font-semibold text-slate-800">{m.user.name}</span><span className="text-xs text-slate-500">{m.user.email}</span></span><span className="text-[10px] font-semibold uppercase tracking-wider text-teal-700">{m.role}</span>
               </li>
             ))}
           </ul>
         </div>
       )}
-    </div>
+      </div></div>
   );
 }

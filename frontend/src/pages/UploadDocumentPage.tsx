@@ -1,17 +1,30 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { uploadDocument } from "../api/documents";
 import type { AccessLevel } from "../api/documents";
+import { listWorkspaces } from "../api/workspaces";
+import type { Workspace } from "../api/workspaces";
 
 export function UploadDocumentPage() {
   const navigate = useNavigate();
   const [title, setTitle] = useState("");
   const [accessLevel, setAccessLevel] = useState<AccessLevel>("PRIVATE");
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    listWorkspaces().then(setWorkspaces).catch(() => undefined);
+  }, []);
+
+  function handleAccessChange(value: AccessLevel) {
+    setAccessLevel(value);
+    if (value !== "TEAM") setWorkspaceId("");
+  }
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     setFile(e.target.files?.[0] ?? null);
@@ -26,7 +39,12 @@ export function UploadDocumentPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const doc = await uploadDocument({ title: title.trim(), accessLevel, file });
+      if (accessLevel === "TEAM" && !workspaceId) {
+        setError("Choose a workspace for team access.");
+        setSubmitting(false);
+        return;
+      }
+      const doc = await uploadDocument({ title: title.trim(), accessLevel, workspaceId: workspaceId || undefined, file });
       navigate(`/documents/${doc.id}`);
     } catch {
       setError("Upload failed. Only PDF and Markdown files are supported.");
@@ -59,13 +77,22 @@ export function UploadDocumentPage() {
           <select
             id="access"
             value={accessLevel}
-            onChange={(e) => setAccessLevel(e.target.value as AccessLevel)}
+            onChange={(e) => handleAccessChange(e.target.value as AccessLevel)}
             className="min-h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none transition focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/10"
           >
             <option value="PRIVATE">Private</option>
+            <option value="TEAM">Team workspace</option>
             <option value="PUBLIC">Public</option>
           </select>
         </div>
+        {accessLevel === "TEAM" && <div>
+          <label className="eyebrow mb-2 block" htmlFor="workspace">Workspace</label>
+          <select id="workspace" value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)} className="min-h-12 w-full rounded-xl border border-teal-300 bg-teal-50 px-4 text-sm outline-none focus:ring-4 focus:ring-teal-500/10">
+            <option value="">Select a team workspace</option>
+            {workspaces.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
+          </select>
+          {workspaces.length === 0 && <p className="mt-2 text-xs text-amber-700">Create a workspace and add members before sharing with a team.</p>}
+        </div>}
         <div>
           <label className="eyebrow mb-2 block" htmlFor="file">
             File (PDF or Markdown)
