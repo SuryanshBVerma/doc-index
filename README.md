@@ -1,132 +1,154 @@
 # Doc-Index
 
-A fully local, self-hosted document retrieval and upload system with team-based access control
-and natural-language search, powered by [PageIndex](https://github.com/VectifyAI/PageIndex)
-(vectorless, reasoning-based RAG) running entirely on [Ollama](https://ollama.com/) — no cloud
-services, no external API calls.
+Doc-Index is a self-hosted document library with local, reasoning-based search. Users can create
+Markdown documents, upload Markdown or PDF files, organize documents in workspaces, share them with
+team members, and ask natural-language questions over every document they can access.
 
-## Architecture
+The application uses [PageIndex](https://github.com/VectifyAI/PageIndex) for document structure and
+[Ollama](https://ollama.com/) for retrieval and answer synthesis. It does not use a vector database
+or a cloud LLM by default.
 
-| Service            | Stack                                      | Purpose                                                   |
-| ------------------ | ------------------------------------------- | ---------------------------------------------------------- |
-| `frontend`          | React + Vite + TypeScript + Tailwind + BlockNote | Web UI: auth, workspaces, documents, editor, search        |
-| `backend`           | Node.js + Express + TypeScript + Prisma     | Auth, workspaces, documents, permissions, search API        |
-| `pageindex-service` | Python + FastAPI                            | Wraps the PageIndex OSS library; indexing + retrieval, LLM calls via LiteLLM → Ollama |
-| `postgres`          | Postgres 16                                 | Users, workspaces, documents, permissions                   |
-| `ollama`            | Ollama                                      | Local LLM used for tree-index building and retrieval reasoning |
+## Current stack
 
-Everything is orchestrated with Docker Compose. Uploaded files and PageIndex tree indexes are
-persisted to named volumes so data survives container restarts.
+| Service | Technology | Responsibility |
+| --- | --- | --- |
+| `frontend` | React 19, TypeScript, Vite, Tailwind | Authentication, library, editor, workspaces, search UI |
+| `backend` | Node.js, Express, TypeScript, Prisma | Auth, document metadata, permissions, persistence, API |
+| `pageindex-service` | Python 3.11, FastAPI, PageIndex, LiteLLM | Indexes files and retrieves relevant sections |
+| `postgres` | PostgreSQL 16 | Users, workspaces, documents, grants, search history |
+| `ollama` | Ollama | Local model used during retrieval and answer generation |
 
-## Prerequisites
+Docker Compose persists PostgreSQL data, uploaded files, the Ollama model cache, and PageIndex
+indexes in named volumes.
 
-- Docker Desktop (or Docker Engine + Compose v2)
-- ~8GB free disk space (Ollama model + Docker images)
+## Quick start with Docker
 
-## Quick start
+Prerequisites: Docker Desktop or Docker Engine with Compose v2, and about 8 GB of free disk space.
 
 ```powershell
-# 1. Copy the example environment file and adjust values if needed
-cp .env.example .env
-
-# 2. Start the whole stack
-docker compose up --build
+Copy-Item .env.example .env
+docker compose up --build -d
+docker compose ps
 ```
 
-This brings up Postgres, Ollama (auto-pulling the default model via the one-shot `ollama-pull`
-service), the PageIndex microservice, the backend API, and the frontend.
+Open:
 
 - Frontend: http://localhost:5173
-- Backend API: http://localhost:4000
-- PageIndex service: http://localhost:8001
+- Backend health: http://localhost:4000/health
+- PageIndex health: http://localhost:8001/health
 - Ollama: http://localhost:11434
 
-The backend automatically applies database migrations (`prisma migrate deploy`) on startup, so a
-fresh Postgres instance is ready to use immediately.
+The backend applies Prisma migrations during container startup. The `ollama-pull` one-shot service
+downloads the configured model before PageIndex starts serving requests.
 
-## Alternative: run with .NET Aspire
+Create an account at `/signup`, create a workspace if team sharing is needed, and then create or
+upload a document. Indexing runs asynchronously; search becomes available when its status is
+`READY`.
 
-`docker compose` above is the primary, documented, CI-tested way to run this project. An optional
-[.NET Aspire](https://aspire.dev/) AppHost is also included under `aspire/Doc-Index.AppHost` for
-developers who prefer Aspire's dashboard (live logs/traces/resource graph across every service,
-including the Node, Python, and container resources) over `docker compose logs`.
+## Local development
 
-Requires the [.NET SDK](https://dotnet.microsoft.com/download) (10.0+) in addition to Docker:
+The simplest development setup keeps PostgreSQL, Ollama, and PageIndex in Docker while running the
+Node and Vite processes on the host:
 
 ```powershell
-cd aspire/Doc-Index.AppHost
-dotnet run
+docker compose up -d postgres ollama ollama-pull pageindex-service
+
+Set-Location backend
+npm ci
+npx prisma generate
+$env:DATABASE_URL = "postgresql://docindex:docindex@localhost:5432/docindex"
+$env:JWT_SECRET = "local-development-secret"
+$env:PAGEINDEX_SERVICE_URL = "http://localhost:8001"
+npx prisma migrate deploy
+npm run dev
 ```
 
-This builds and starts the same five resources (Postgres, Ollama, pageindex-service, backend,
-frontend) as containers via Docker, wired together the same way as `docker-compose.yml`. Open the
-dashboard URL printed in the console to see live status, logs, and the exact host ports Aspire
-assigned (they're randomized per run — check the dashboard rather than assuming fixed ports).
+In a second terminal:
 
-Note: the AppHost doesn't reproduce the `ollama-pull` one-shot model-pull step; pull the model
-manually once via `docker exec <ollama-container> ollama pull qwen2.5:3b-instruct` if needed.
+```powershell
+Set-Location frontend
+npm ci
+$env:VITE_API_BASE_URL = "http://localhost:4000"
+npm run dev
+```
+
+The Python service can also run outside Docker. Install `pageindex-service/requirements.txt`, vendor
+the PageIndex source as described in `docker/pageindex-service.Dockerfile`, and run
+`uvicorn app.main:app --reload --port 8001` from `pageindex-service`.
 
 ## Configuration
 
-All configuration lives in `.env` (see `.env.example` for every documented value):
+The root `.env.example` is the authoritative configuration template. Important values are:
 
-- `DATABASE_URL`, `POSTGRES_*` — Postgres connection
-- `JWT_SECRET`, `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL` — auth token settings
-- `OLLAMA_BASE_URL`, `OLLAMA_MODEL` — LLM provider; default is `qwen2.5:3b-instruct`, chosen to run
-  well on modest hardware (no GPU required). Change `OLLAMA_MODEL` to swap models (e.g.
-  `qwen2.5:1.5b-instruct` for even lighter machines, or `qwen2.5:7b-instruct`/`llama3.1:8b` if you
-  have more RAM/a GPU) without any code changes — the `ollama-pull` service will pull the new model
-  on next `docker compose up`
-- `STORAGE_PATH`, `PAGEINDEX_STORE_PATH` — where uploaded files and PageIndex tree indexes are
-  stored inside the containers (backed by named volumes)
-- `PAGEINDEX_SERVICE_URL` — how the backend reaches the PageIndex microservice
-- `VITE_API_BASE_URL` — baked into the frontend at image build time; the URL the browser uses to
-  reach the backend
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `docindex` | PostgreSQL container credentials |
+| `DATABASE_URL` | Compose connection string | Prisma connection used by the backend |
+| `JWT_SECRET` | `change-me` | Signing key; replace in any shared deployment |
+| `JWT_ACCESS_TTL` | `30m` | Access token lifetime |
+| `JWT_REFRESH_TTL` | `7d` | Refresh token lifetime |
+| `OLLAMA_BASE_URL` | `http://ollama:11434` | Ollama URL used by PageIndex |
+| `OLLAMA_MODEL` | `qwen2.5:3b-instruct` | Model pulled and used for retrieval |
+| `STORAGE_PATH` | `/data/storage` | Uploaded and Markdown source files |
+| `PAGEINDEX_STORE_PATH` | `/data/pageindex_store` | Persisted PageIndex JSON trees |
+| `PAGEINDEX_SERVICE_URL` | `http://pageindex-service:8001` | Backend-to-indexer URL |
+| `VITE_API_BASE_URL` | `http://localhost:4000` | Browser-to-backend URL baked into the frontend build |
 
-## Local development (without Docker)
+Never use the example JWT secret outside local development. `VITE_API_BASE_URL` is a build-time
+frontend value, so rebuild the frontend image after changing it.
 
-- **Backend**: `cd backend && npm install && npm run dev` (requires a local Postgres reachable via
-  `DATABASE_URL` in `backend/.env`, and `npx prisma migrate dev` to apply the schema)
-- **Frontend**: `cd frontend && npm install && npm run dev`
-- **pageindex-service**: requires Python 3.11+; install `pageindex-service/requirements.txt`, then
-  vendor the real PageIndex OSS library (`git clone https://github.com/VectifyAI/PageIndex.git`
-  and copy its `pageindex/` folder next to `app/`), then `uvicorn app.main:app --reload`
-
-## Testing
+## Tests and builds
 
 ```powershell
-# Backend (Jest, requires a reachable Postgres — e.g. `docker compose up postgres -d`)
-cd backend; npm test
+Set-Location backend
+npm ci
+npm run build
+npm test -- --runInBand
 
-# pageindex-service (no local Python required — runs inside Docker)
-docker compose build pageindex-service
-docker run --rm doc-index-pageindex-service:latest python -m pytest -q
-
-# Frontend build/lint
-cd frontend; npm run build; npm run lint
+Set-Location ..\frontend
+npm ci
+npx tsc -b
+npm run build
+npm run lint
 ```
 
-CI (`.github/workflows/ci.yml`) runs all three on every push/PR to `main` and `develop`.
+The backend tests require a reachable PostgreSQL database. Use a fresh test database when possible;
+the development database may contain documents created by manual testing. GitHub Actions runs the
+backend against a clean PostgreSQL 16 service and builds the frontend on every push and pull request.
 
-## Migrating to a server
+## Documentation map
 
-Since everything is containerized and configured via `.env`, moving to a server is just:
+- [Architecture](docs/ARCHITECTURE.md): runtime components, data model, indexing and retrieval flows.
+- [Project and API Reference](docs/REFERENCE.md): setup reference, API contracts, permissions, operations, and troubleshooting.
+- [Initial plan](initial-plan.md): original project direction and historical decisions.
+
+## Optional .NET Aspire host
+
+`aspire/Doc-Index.AppHost` provides an optional .NET Aspire dashboard around the containerized
+resources. It requires the .NET SDK 10.0+ and Docker:
+
+```powershell
+Set-Location aspire/Doc-Index.AppHost
+dotnet run
+```
+
+Aspire assigns host ports dynamically. Use the dashboard output to find them. Unlike Compose, the
+AppHost does not run the one-shot model pull, so pull the configured model manually if needed:
+`docker exec <ollama-container> ollama pull qwen2.5:3b-instruct`.
+
+## Persistence and deployment
+
+For a server deployment, copy `.env.example` to `.env`, set a strong `JWT_SECRET`, set the public
+frontend API URL, and run:
 
 ```bash
-git clone <this-repo>
-cd Doc-Index
-cp .env.example .env   # edit JWT_SECRET, VITE_API_BASE_URL, etc. for your domain
 docker compose up --build -d
 ```
 
-Named volumes (`pgdata`, `ollama_data`, `storage`, `pageindex_store`) hold all persistent state —
-back them up like any other Docker volumes if you need to migrate data between hosts.
+Back up the named volumes `pgdata`, `storage`, `pageindex_store`, and `ollama_data` when moving or
+recovering an installation. See [Project and API Reference](docs/REFERENCE.md) for operational notes.
 
-## Branching strategy
+## Contribution conventions
 
-- `main` — stable/release only
-- `develop` — integration branch
-- `feature/*` — cut from `develop`, merged back via `git merge --no-ff`
-
-Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`,
-`chore:`, `docs:`, `test:`, `refactor:`).
+Use `feature/*` branches from `develop`, keep `main` release-ready, and use Conventional Commits
+such as `feat:`, `fix:`, `test:`, `docs:`, and `chore:`.

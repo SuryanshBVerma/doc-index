@@ -1,210 +1,144 @@
 # Architecture
 
-Generated from a live code-graph index of this repository (`codebase-memory` MCP —
-211 nodes / 370 edges across the backend and frontend `src/` trees). This reflects what
-the code actually does, not just what was planned.
+This document describes the current implementation. The authoritative persistence model is
+`backend/prisma/schema.prisma`; the authoritative runtime wiring is `docker-compose.yml`.
 
-## System overview
+## Runtime topology
 
 ```mermaid
 flowchart LR
-    subgraph Frontend [frontend — React + TS + Tailwind]
-        UI[App / Login / Page / Upload / Library / GlobalSearch]
-    end
+    Browser[React + Vite browser app]
+    API[Express backend]
+    DB[(PostgreSQL 16)]
+    Files[(storage volume)]
+    Indexer[FastAPI PageIndex service]
+    Trees[(PageIndex store volume)]
+    Ollama[Ollama + local model]
 
-    subgraph Backend [backend — Node + Express + TS]
-        Auth[routes/auth]
-        Docs[routes/documents]
-        Search[routes/search]
-        Me[routes/me]
-        Health[routes/health]
-        Mid[middleware/auth · requireAuth]
-        Jobs[jobs/indexDocument]
-        SvcExtract[services/extractText]
-        SvcTree[services/treeIndex]
-        SvcRetr[services/retrieval]
-        SvcSearch[services/globalSearch]
-        SvcGemini[services/gemini · askGemini]
-        Pool[db/pool]
-    end
-
-    DB[(PostgreSQL: users, documents, tree_nodes)]
-    Gemini[(Google Gemini API)]
-    Disk[[uploads/ — original files]]
-
-    UI -->|"/api/auth/*"| Auth
-    UI -->|"/api/documents/*"| Docs
-    UI -->|"/api/search"| Search
-    UI -->|"/api/me"| Me
-    UI -->|"/api/health"| Health
-
-    Docs --> Mid
-    Search --> Mid
-    Me --> Mid
-
-    Docs -->|fire-and-forget| Jobs
-    Jobs --> SvcExtract
-    Jobs --> SvcTree
-    SvcTree --> SvcGemini
-    SvcGemini --> Gemini
-
-    Docs --> SvcRetr
-    SvcRetr --> SvcExtract
-    SvcRetr --> SvcGemini
-
-    Search --> SvcSearch
-    SvcSearch --> SvcExtract
-    SvcSearch --> SvcGemini
-
-    Auth --> Pool
-    Docs --> Pool
-    Search --> Pool
-    Me --> Pool
-    Pool --> DB
-    SvcExtract --> Disk
-    Docs --> Disk
+    Browser -->|JWT REST requests| API
+    API --> DB
+    API -->|source files| Files
+    API -->|index and retrieve| Indexer
+    Indexer --> Files
+    Indexer --> Trees
+    Indexer --> Ollama
 ```
 
-## Why this architecture (vs. traditional vector RAG)
+Compose also runs `ollama-pull`, a one-shot service that downloads `OLLAMA_MODEL` after Ollama is
+healthy. The frontend is static files served by nginx. It calls the backend directly using the
+build-time `VITE_API_BASE_URL`; nginx is not an API reverse proxy.
 
-This project deliberately does **not** use a vector database or chunking. Instead it follows
-[PageIndex](https://github.com/VectifyAI/PageIndex)'s approach, reimplemented natively in
-Node/TypeScript (rather than shelling out to PageIndex's Python package) so the whole stack
-stays one language:
+## Responsibilities
 
-1. **Tree Index generation** (`services/treeIndex.ts` + `jobs/indexDocument.ts`) — Gemini reads
-   a document's real pages and produces a hierarchical outline (title/summary/page-range per
-   node), persisted flat in `tree_nodes` with `node_id`/`parent_node_id` links.
-2. **Reasoning-based retrieval** (`services/retrieval.ts`, `services/globalSearch.ts`) — a
-   two-step call: Gemini first picks the relevant node(s) from the *outline* (titles+summaries
-   only — cheap), then a second call answers using only those sections' real page text
-   (grounded, cited, no hallucinated pages).
+### Frontend
 
-`services/gemini.ts` (`askGemini`) is the single seam for all LLM calls — the highest fan-in
-node in the backend graph (5 callers) — so swapping models or providers means editing one file.
+`frontend/src/App.tsx` defines the public login/signup routes and protected application routes:
+dashboard, document library, new Markdown document, file upload, document reader, workspaces, and
+search. `frontend/src/api/client.ts` attaches the access JWT and refreshes it once after a 401.
 
-## Module map (from Leiden community detection over the call graph)
+### Backend
 
-| Cluster | Members | Cohesion | Top nodes |
-|---|---|---|---|
-| Frontend app shell | 12 | 0.81 | `authedFetch`, `App`, `loadDocuments`, `getToken`, `clearToken` |
-| Backend LLM/retrieval core | 11 | 0.87 | `askGemini`, `extractText`, `selectRelevantNodes`, `answerFromSections` |
-| Frontend auth | 5 | 1.00 | `requestToken`, `login`, `signup`, `submit`, `setToken` |
-| Backend tree indexing | 4 | 0.60 | `buildTreeIndex`, `TREE_PROMPT`, `extractJson`, `flatten` |
-| Frontend Page view | 3 | 0.50 | `Page`, `buildHierarchy`, `TreeNode` |
-| Frontend global search | 2 | 0.50 | `GlobalSearch`, `openCitation` |
+The Express app mounts `/auth`, `/workspaces`, `/documents`, `/search`, `/me`, and `/health`.
+`requireAuth` protects every application route except health and authentication. Prisma owns all
+database access. Files remain on the backend storage volume, while the PageIndex service owns the
+derived index files.
 
-`authedFetch` (fan-in 6) and `askGemini` (fan-in 5) are the two structural hubs — nearly every
-frontend request funnels through the former, every Gemini call through the latter.
+### PageIndex service
 
-## Backend API
+The Python service exposes `/index`, `/index/{document_id}/status`, and `/retrieve`:
 
-All routes except `/api/health` and `/api/auth/*` require `Authorization: Bearer <jwt>`
-(enforced by `middleware/auth.ts`'s `requireAuth`).
+1. PDF files are processed with PageIndex Flash.
+2. Markdown files are converted into a PageIndex heading tree.
+3. The resulting tree is written as `<document_id>.json` in `PAGEINDEX_STORE_PATH`.
+4. Retrieval flattens accessible trees into a section catalog.
+5. Ollama selects relevant sections and synthesizes an answer from their text.
 
-| Method | Path | File | Purpose |
-|---|---|---|---|
-| GET | `/api/health` | `routes/health.ts` | Liveness check |
-| POST | `/api/auth/signup` | `routes/auth.ts` | Create account, returns JWT |
-| POST | `/api/auth/login` | `routes/auth.ts` | Verify credentials, returns JWT |
-| GET | `/api/me` | `routes/me.ts` | Decoded JWT payload (smoke-test route) |
-| POST | `/api/documents` | `routes/documents.ts` | Upload a file (multer), inserts `documents` row, fires `indexDocument` |
-| GET | `/api/documents` | `routes/documents.ts` | List all documents (library view) |
-| GET | `/api/documents/:id/tree` | `routes/documents.ts` | Fetch a document's flat `tree_nodes` list |
-| POST | `/api/documents/:id/retry` | `routes/documents.ts` | Delete existing nodes, re-run indexing |
-| POST | `/api/documents/:id/ask` | `routes/documents.ts` | Single-document reasoning Q&A (`services/retrieval.ts`) |
-| POST | `/api/search` | `routes/search.ts` | Cross-document reasoning search (`services/globalSearch.ts`) over every `ready` document |
+This is vectorless retrieval: there is no embedding model or vector database in the current stack.
+The backend filters document IDs before calling `/retrieve`, so the retrieval service never decides
+permissions by itself.
 
-## Data model (`backend/src/db/schema.sql`)
+## Document lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: create or upload
+    PENDING --> INDEXING: backend starts PageIndex request
+    INDEXING --> READY: index succeeds
+    INDEXING --> FAILED: index request fails
+    FAILED --> INDEXING: owner/editor requests reindex
+    READY --> INDEXING: Markdown content changes
+```
+
+Only `READY` documents with a non-null `pageIndexDocId` are included in library search. A document
+can still be viewed while indexing or after failure, but it cannot contribute to search until it is
+indexed successfully.
+
+## Access model
+
+Documents have one broad access level:
+
+| Level | Who can view |
+| --- | --- |
+| `PRIVATE` | Owner and users with an explicit grant |
+| `TEAM` | Members of the selected workspace, plus explicit grants |
+| `PUBLIC` | Any authenticated user, plus the owner |
+
+Explicit document grants are `VIEW` or `EDIT`. The owner always has edit access. Only the owner can
+change broad access, manage grants, or delete a document. An `EDIT` grant permits Markdown content
+updates and reindexing but does not grant permission-management or delete access.
+
+When a document is not `TEAM`, its `workspaceId` is cleared. Changing a document to `TEAM` requires
+the owner to select a workspace where the owner is a member.
+
+## Data model
 
 ```mermaid
 erDiagram
-    users ||--o{ documents : uploads
-    documents ||--o{ tree_nodes : "generates (flat, self-referencing parent_node_id)"
+    User ||--o{ Workspace : owns
+    User ||--o{ WorkspaceMember : joins
+    Workspace ||--o{ WorkspaceMember : contains
+    User ||--o{ Document : owns
+    Workspace ||--o{ Document : scopes
+    Document ||--o{ DocumentPermission : grants
+    User ||--o{ DocumentPermission : receives
+    User ||--o{ SearchHistory : creates
 
-    users {
-        serial id PK
-        text email UK
-        text password_hash
-        timestamptz created_at
-    }
-    documents {
-        serial id PK
-        text title
-        text filename
-        text status "queued|processing|ready|failed"
-        int uploaded_by FK
-        timestamptz created_at
-    }
-    tree_nodes {
-        serial id PK
-        int document_id FK
-        text node_id
-        text parent_node_id "self-ref, nullable"
-        text title
-        int start_index
-        int end_index
-        text summary
-    }
+    User { string id PK; string email UK; string name; UserRole role }
+    Workspace { string id PK; string ownerId FK; string name }
+    WorkspaceMember { string workspaceId FK; string userId FK; WorkspaceRole role }
+    Document { string id PK; string ownerId FK; string workspaceId FK; AccessLevel accessLevel; DocumentSourceType sourceType; IndexingStatus indexingStatus; string pageIndexDocId }
+    DocumentPermission { string documentId FK; string userId FK; DocumentPermissionLevel permission }
+    SearchHistory { string userId FK; string question; string answer; Json results }
 ```
-
-`tree_nodes` is deliberately flat (not a native tree/adjacency structure) — the frontend's
-`buildHierarchy()` (in `pages/Page.tsx`) reconstructs the nested outline client-side from
-`parent_node_id` links, mirroring PageIndex's own `node_id` scheme.
 
 ## Request flows
 
-**Upload → index (async, status-driven):**
-`Upload.tsx` → `POST /api/documents` → row inserted as `queued` → `indexDocument()` fires
-without blocking the response → `processing` → `extractText()` (PDF page-by-page or raw
-text) → `buildTreeIndex()` asks Gemini for a JSON outline → flattened rows inserted inside a
-transaction → `ready` (or `failed`, surfaced with a **Retry** button in `Page.tsx`). The
-frontend polls `GET /api/documents` every 3s while anything is `queued`/`processing`.
+**Create or upload:** the backend creates a document with `PENDING`, stores the Markdown content or
+uploaded file, and starts indexing without blocking the HTTP response. The PageIndex result changes
+the row to `READY` or `FAILED`.
 
-**Single-document Q&A:** `Page.tsx`'s ask form → `POST /api/documents/:id/ask` →
-`selectRelevantNodes()` (Gemini reasons over titles/summaries only) → `answerFromSections()`
-(Gemini answers from the real page text of just those sections) → citations returned and
-rendered as clickable links that scroll/highlight the matching node in the tree.
+**Search:** the backend computes accessible, ready document IDs; the PageIndex service chooses up
+to `top_k` sections and asks Ollama to synthesize a grounded answer. Successful searches, including
+the no-access result, are written to the authenticated user's `SearchHistory` rows. The API returns
+the answer and section previews.
 
-**Global search:** `GlobalSearch.tsx` → `POST /api/search` → same two-step reasoning as above,
-but the outline spans every `ready` document's nodes at once (tagged `doc:<id>/node:<id>`) —
-so an answer can legitimately cite sections from multiple different documents in one response.
+**Edit:** the owner or an `EDIT` grantee updates Markdown content through `PATCH /documents/:id`.
+The current implementation writes the source file and updates metadata; call
+`POST /documents/:id/reindex` afterward when a fresh index is required.
 
-## Frontend structure
+## Source layout
 
-- `App.tsx` — top-level shell (topbar/sidebar/library/page-view switch), owns the polling loop
-  and the `openDoc`/`openHighlight` state that lets a search citation deep-link into a
-  document's tree view.
-- `auth.ts` — token storage (`localStorage`) + `authedFetch()` wrapper (auto-attaches
-  `Authorization`, clears token on 401). Every authenticated call in the app goes through it.
-- `pages/Login.tsx` — combined sign-in/sign-up form (mode toggle, no separate route).
-- `pages/Page.tsx` — tree outline (`buildHierarchy` + recursive `TreeNode`), single-document
-  ask form, retry-on-failure.
-- `components/Upload.tsx`, `components/Library.tsx`, `components/GlobalSearch.tsx` — library
-  view pieces.
-- `types.ts` — shared response shapes (`Document`, `TreeNode`, `Citation`, `GlobalCitation`).
+| Path | Purpose |
+| --- | --- |
+| `backend/src/routes` | REST endpoints and request validation |
+| `backend/src/services/permissions.ts` | Central access and grant rules |
+| `backend/src/services/pageIndexClient.ts` | Backend client for the Python service |
+| `backend/prisma/schema.prisma` | Database schema and migrations |
+| `pageindex-service/app` | Indexing and retrieval implementation |
+| `frontend/src/pages` | User-facing workflows |
+| `frontend/src/api` | Typed API calls from the UI |
+| `docker` | Service images and nginx configuration |
+| `.github/workflows/ci.yml` | Backend and frontend CI |
 
-## Configuration (env vars actually read by the code)
-
-| Var | Read in | Purpose |
-|---|---|---|
-| `PORT` | `index.ts` | Backend listen port (default 4000) |
-| `DATABASE_URL` | `db/pool.ts` | Postgres connection string |
-| `JWT_SECRET` | `middleware/auth.ts`, `routes/auth.ts` | JWT signing/verification key |
-| `JWT_EXPIRES_IN` | `routes/auth.ts` | Token lifetime (default 24h) |
-| `GEMINI_API_KEY` | `services/gemini.ts` | Google AI Studio key |
-| `GEMINI_MODEL` | `services/gemini.ts` | Model id (default `gemini-flash-latest` — see note below) |
-
-**Model name note:** Gemini deprecates/restricts pinned model names over time (`gemini-1.5-flash`
-and even `gemini-2.5-flash` have both 404'd against fresh API keys as of this writing).
-`gemini-flash-latest` is the current working default; if indexing/search starts failing with a
-404 "model not found," check `GET https://generativelanguage.googleapis.com/v1beta/models?key=...`
-for currently-supported models before assuming it's a code bug.
-
-## Deployment
-
-`docker-compose.yml` runs three services: `postgres` (healthchecked), `backend`
-(`docker-entrypoint.sh` retries migrations until Postgres is ready, then starts the server —
-no forced seed account since sign-up exists), and `frontend` (nginx serving the Vite build,
-reverse-proxying `/api/*` to the backend container). See the root [README](README.md) for
-setup commands.
+For endpoint payloads, status codes, operations, and troubleshooting, see
+[Project and API Reference](REFERENCE.md).
