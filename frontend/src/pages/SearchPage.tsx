@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { getDocument } from "../api/documents";
-import { search } from "../api/search";
-import type { SearchResult } from "../api/search";
+import { getSearchHistory, search } from "../api/search";
+import type { SearchHistoryEntry, SearchResult } from "../api/search";
 import { SearchBar } from "../components/SearchBar";
 
 interface EnrichedResult extends SearchResult {
@@ -18,6 +18,11 @@ export function SearchPage() {
   const [results, setResults] = useState<EnrichedResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [history, setHistory] = useState<SearchHistoryEntry[]>([]);
+
+  useEffect(() => {
+    getSearchHistory().then(setHistory).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (!question) return;
@@ -27,6 +32,7 @@ export function SearchPage() {
     search(question)
       .then(async (res) => {
         setAnswer(res.answer);
+        getSearchHistory().then(setHistory).catch(() => undefined);
         const titles = await Promise.all(
           res.results.map(async (r) => {
             try {
@@ -76,6 +82,21 @@ export function SearchPage() {
           </Link>
         ))}
       </div>
+
+      {history.length > 0 && (
+        <section className="mt-10">
+          <div className="mb-3 flex items-end justify-between"><div><p className="eyebrow mb-1">Your trail</p><h3 className="text-lg font-semibold text-slate-900">Recent searches</h3></div><span className="text-xs text-slate-400">Saved automatically</span></div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {history.map((entry) => (
+              <Link key={entry.id} to={`/search?q=${encodeURIComponent(entry.question)}`} className="studio-card block p-4 transition hover:border-teal-300">
+                <p className="font-semibold text-slate-800">{entry.question}</p>
+                <p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-500">{entry.answer}</p>
+                <p className="mt-3 text-[11px] font-medium uppercase tracking-wider text-slate-400">{new Date(entry.createdAt).toLocaleString()}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

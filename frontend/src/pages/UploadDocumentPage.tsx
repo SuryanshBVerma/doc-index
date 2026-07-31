@@ -36,37 +36,38 @@ export function UploadDocumentPage() {
   }
 
   return (
-    <div className="max-w-md">
-      <h2 className="text-xl font-semibold text-gray-800 mb-4">Upload a document</h2>
-      <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow p-6 space-y-4">
-        {error && <p className="text-red-600 text-sm">{error}</p>}
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-8"><p className="eyebrow mb-2">Add to your library</p><h2 className="page-title mb-2">Upload a document</h2><p className="max-w-xl text-sm leading-6 text-slate-500">Bring in a PDF or Markdown file. We will index it locally so your answers stay grounded in your own workspace.</p></div>
+      <form onSubmit={handleSubmit} className="studio-card grid gap-8 p-6 sm:p-8 md:grid-cols-[1fr_0.9fr]">
+        <div className="space-y-5">
+        {error && <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
         <div>
-          <label className="block text-sm text-gray-600 mb-1" htmlFor="title">
+          <label className="eyebrow mb-2 block" htmlFor="title">
             Title
           </label>
           <input
             id="title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full border rounded px-3 py-2"
+            className="min-h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none transition focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/10"
           />
         </div>
         <div>
-          <label className="block text-sm text-gray-600 mb-1" htmlFor="access">
+          <label className="eyebrow mb-2 block" htmlFor="access">
             Access
           </label>
           <select
             id="access"
             value={accessLevel}
             onChange={(e) => setAccessLevel(e.target.value as AccessLevel)}
-            className="w-full border rounded px-3 py-2"
+            className="min-h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm outline-none transition focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/10"
           >
             <option value="PRIVATE">Private</option>
             <option value="PUBLIC">Public</option>
           </select>
         </div>
         <div>
-          <label className="block text-sm text-gray-600 mb-1" htmlFor="file">
+          <label className="eyebrow mb-2 block" htmlFor="file">
             File (PDF or Markdown)
           </label>
           <input
@@ -74,16 +75,18 @@ export function UploadDocumentPage() {
             type="file"
             accept=".pdf,.md,.markdown"
             onChange={handleFileChange}
-            className="w-full"
+            className="block w-full rounded-xl border border-dashed border-teal-300 bg-teal-50/50 p-4 text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-[#17212b] file:px-3 file:py-2 file:font-semibold file:text-white hover:border-teal-500"
           />
         </div>
         <button
           type="submit"
           disabled={submitting}
-          className="w-full bg-blue-600 text-white rounded py-2 font-medium disabled:opacity-50"
+          className="min-h-12 w-full rounded-xl bg-[#d7a84f] px-4 font-semibold text-[#17212b] transition hover:bg-[#e7bd68] disabled:opacity-50"
         >
           {submitting ? "Uploading..." : "Upload"}
         </button>
+        </div>
+        <div className="rounded-2xl bg-[#17212b] p-6 text-white"><p className="eyebrow text-[#d7a84f]">Studio intake</p><h3 className="mt-3 text-xl font-semibold">Make it searchable.</h3><p className="mt-3 text-sm leading-6 text-slate-300">Your file is processed by the local PageIndex service. Once it is ready, you can ask questions and revisit saved searches from the library.</p><div className="mt-8 border-t border-white/10 pt-4 text-xs leading-5 text-slate-400">Supported formats<br /><span className="font-semibold text-white">PDF · Markdown</span></div></div>
       </form>
     </div>
   );
