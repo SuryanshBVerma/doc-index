@@ -1,8 +1,6 @@
 export interface AuthUser {
-  sub: number
+  id: string
   email: string
-  iat?: number
-  exp?: number
 }
 
 declare global {

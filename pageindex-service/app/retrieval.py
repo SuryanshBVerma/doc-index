@@ -41,6 +41,11 @@ def _collect_candidate_nodes(document_ids: list[str]) -> list[dict[str, Any]]:
     return candidates
 
 
+def _response_content(response: Any) -> str:
+    content = response.get("choices", [{}])[0].get("message", {}).get("content", "")
+    return content if isinstance(content, str) else ""
+
+
 async def retrieve(question: str, document_ids: list[str], top_k: int = 5) -> dict[str, Any]:
     """
     Reasoning-based (vectorless) retrieval over PageIndex tree structures, restricted to
@@ -77,7 +82,7 @@ async def retrieve(question: str, document_ids: list[str], top_k: int = 5) -> di
         messages=[{"role": "user", "content": selection_prompt}],
         response_format={"type": "json_object"},
     )
-    selection_raw = selection_response["choices"][0]["message"]["content"]
+    selection_raw = _response_content(selection_response)
     try:
         selected_indices = json.loads(selection_raw).get("indices", [])
     except (json.JSONDecodeError, AttributeError):
@@ -100,7 +105,7 @@ async def retrieve(question: str, document_ids: list[str], top_k: int = 5) -> di
         api_base=settings.ollama_base_url,
         messages=[{"role": "user", "content": synthesis_prompt}],
     )
-    answer = synthesis_response["choices"][0]["message"]["content"]
+    answer = _response_content(synthesis_response)
 
     return {
         "answer": answer,

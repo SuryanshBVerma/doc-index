@@ -1,4 +1,5 @@
 import json
+import asyncio
 from pathlib import Path
 from typing import Any, Literal
 
@@ -23,7 +24,7 @@ async def build_tree(document_id: str, file_path: str, source_type: SourceType) 
     if source_type == "PDF":
         from pageindex.flash import page_index_flash
 
-        tree = page_index_flash(file_path)
+        tree = await asyncio.to_thread(page_index_flash, file_path)
     else:
         from pageindex.page_index_md import md_to_tree
 
@@ -36,7 +37,10 @@ async def build_tree(document_id: str, file_path: str, source_type: SourceType) 
         )
 
     payload = {"document_id": document_id, "source_type": source_type, "tree": tree}
-    _tree_path(document_id).write_text(json.dumps(payload, indent=2, ensure_ascii=False))
+    target = _tree_path(document_id)
+    temporary = target.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(payload, indent=2, ensure_ascii=False))
+    temporary.replace(target)
     return payload
 
 

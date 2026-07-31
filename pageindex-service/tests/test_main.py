@@ -37,7 +37,14 @@ def test_index_endpoint_returns_failed_on_error(monkeypatch):
 
 def test_retrieve_endpoint_rejects_empty_document_ids():
     res = client.post("/retrieve", json={"question": "What is this?", "document_ids": []})
-    assert res.status_code == 400
+    assert res.status_code == 422
+
+
+def test_retrieve_endpoint_rejects_invalid_top_k():
+    res = client.post(
+        "/retrieve", json={"question": "What is this?", "document_ids": ["doc-1"], "top_k": 0}
+    )
+    assert res.status_code == 422
 
 
 def test_retrieve_endpoint_returns_answer_and_results(monkeypatch):

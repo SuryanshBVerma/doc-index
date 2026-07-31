@@ -41,6 +41,8 @@ export async function getAccessibleDocumentIds(userId: string): Promise<string[]
 
   const documents = await prisma.document.findMany({
     where: {
+      indexingStatus: "READY",
+      pageIndexDocId: { not: null },
       OR: [
         { ownerId: userId },
         { accessLevel: "PUBLIC" },

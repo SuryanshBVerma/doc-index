@@ -1,7 +1,7 @@
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
 
 from .indexing import build_tree, tree_exists
 from .retrieval import retrieve
@@ -41,13 +41,11 @@ def index_status(document_id: str) -> dict:
 
 
 class RetrieveRequest(BaseModel):
-    question: str
-    document_ids: list[str]
-    top_k: int = 5
+    question: str = Field(min_length=1)
+    document_ids: list[str] = Field(min_length=1)
+    top_k: int = Field(default=5, ge=1, le=20)
 
 
 @app.post("/retrieve")
 async def retrieve_documents(payload: RetrieveRequest) -> dict:
-    if not payload.document_ids:
-        raise HTTPException(status_code=400, detail="document_ids must not be empty")
     return await retrieve(payload.question, payload.document_ids, payload.top_k)
