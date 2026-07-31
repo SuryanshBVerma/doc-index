@@ -44,34 +44,35 @@ export function SearchPage() {
   }, [question]);
 
   return (
-    <div className="max-w-3xl">
-      <div className="mb-6">
+    <div className="mx-auto max-w-5xl">
+      <div className="mb-8"><p className="eyebrow mb-2">Local retrieval</p><h2 className="page-title mb-2">Ask your library</h2><p className="text-sm text-slate-500">Natural-language answers, grounded in your indexed documents.</p></div><div className="mb-8">
         <SearchBar autoFocus />
       </div>
 
-      {!question && <p className="text-gray-500">Ask a natural-language question to get started.</p>}
-      {loading && <p className="text-gray-500">Searching...</p>}
-      {error && <p className="text-red-600">{error}</p>}
+      {!question && <div className="studio-card border-dashed p-10 text-center"><p className="text-sm text-slate-500">Ask a question to search across your indexed library.</p></div>}
+      {loading && <p className="text-sm text-slate-500">Following the evidence...</p>}
+      {error && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
 
       {answer && (
-        <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 mb-6">
-          <p className="text-gray-800">{answer}</p>
+        <div className="studio-card mb-8 border-l-4 border-l-[#d7a84f] p-6">
+          <p className="eyebrow mb-3">Synthesized answer</p><p className="leading-7 text-slate-800">{answer}</p>
         </div>
       )}
 
-      <div className="space-y-3">
+      {results.length > 0 && <p className="eyebrow mb-3">Source references</p>}
+      <div className="grid gap-4 md:grid-cols-2">
         {results.map((r, i) => (
           <Link
             key={`${r.document_id}-${i}`}
             to={`/documents/${r.document_id}`}
-            className="block bg-white rounded-lg shadow p-4 hover:shadow-md transition-shadow"
+            className="studio-card block p-5 transition hover:-translate-y-0.5 hover:border-teal-300"
           >
-            <p className="font-medium text-gray-800">{r.documentTitle}</p>
-            <p className="text-sm text-gray-500 mb-1">
+            <p className="font-semibold text-slate-800">{r.documentTitle}</p>
+            <p className="mb-2 mt-2 text-xs font-medium text-teal-700">
               {r.section_path}
               {r.page_ref !== null ? ` · p. ${r.page_ref}` : ""}
             </p>
-            <p className="text-sm text-gray-600">{r.preview}</p>
+            <p className="text-sm leading-6 text-slate-500">{r.preview}</p>
           </Link>
         ))}
       </div>
