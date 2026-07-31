@@ -128,6 +128,19 @@ documentsRouter.get("/", async (req: AuthenticatedRequest, res) => {
   res.json(documents);
 });
 
+documentsRouter.get("/:id/access", async (req: AuthenticatedRequest, res) => {
+  const document = await prisma.document.findUnique({ where: { id: req.params.id } });
+  if (!document) {
+    res.status(404).json({ error: "Document not found" });
+    return;
+  }
+  if (!(await canViewDocument(req.user!.id, document))) {
+    res.status(403).json({ error: "You do not have access to this document" });
+    return;
+  }
+  res.json({ canEdit: await canEditDocument(req.user!.id, document), isOwner: document.ownerId === req.user!.id });
+});
+
 documentsRouter.get("/:id", async (req: AuthenticatedRequest, res) => {
   const document = await prisma.document.findUnique({ where: { id: req.params.id } });
   if (!document) {
@@ -257,6 +270,7 @@ const updateDocumentSchema = z.object({
   tags: z.array(z.string()).optional(),
   accessLevel: z.enum(["PRIVATE", "TEAM", "PUBLIC"]).optional(),
   workspaceId: z.string().nullable().optional(),
+  content: z.string().optional(),
 });
 
 documentsRouter.patch("/:id", async (req: AuthenticatedRequest, res) => {
@@ -279,7 +293,7 @@ documentsRouter.patch("/:id", async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  const { workspaceId, accessLevel } = parsed.data;
+  const { workspaceId, accessLevel, content, ...documentMetadata } = parsed.data;
   const nextAccessLevel = accessLevel ?? document.accessLevel;
   const nextWorkspaceId = nextAccessLevel === "TEAM"
     ? (workspaceId === undefined ? document.workspaceId : workspaceId)
@@ -298,9 +312,21 @@ documentsRouter.patch("/:id", async (req: AuthenticatedRequest, res) => {
     }
   }
 
+  if (content !== undefined && document.sourceType !== "MARKDOWN") {
+    res.status(400).json({ error: "Only Markdown documents can be edited" });
+    return;
+  }
+  if (content !== undefined) {
+    if (!document.filePath) {
+      res.status(400).json({ error: "This document has no editable file content" });
+      return;
+    }
+    fs.writeFileSync(document.filePath, content);
+  }
+
   const updated = await prisma.document.update({
     where: { id: document.id },
-    data: { ...parsed.data, workspaceId: nextWorkspaceId },
+    data: { ...documentMetadata, accessLevel: nextAccessLevel, workspaceId: nextWorkspaceId },
   });
   res.json(updated);
 });

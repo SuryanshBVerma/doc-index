@@ -35,13 +35,18 @@ export async function getDocument(id: string): Promise<DocumentSummary> {
   return res.data;
 }
 
+export async function getDocumentAccess(id: string): Promise<{ canEdit: boolean; isOwner: boolean }> {
+  const res = await apiClient.get(`/documents/${id}/access`);
+  return res.data;
+}
+
 export async function reindexDocument(id: string): Promise<void> {
   await apiClient.post(`/documents/${id}/reindex`);
 }
 
 export async function updateDocument(
   id: string,
-  payload: { accessLevel?: AccessLevel; workspaceId?: string | null },
+  payload: { accessLevel?: AccessLevel; workspaceId?: string | null; content?: string },
 ): Promise<DocumentSummary> {
   const res = await apiClient.patch(`/documents/${id}`, payload);
   return res.data;

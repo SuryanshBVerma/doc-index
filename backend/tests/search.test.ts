@@ -26,6 +26,7 @@ describe("Search API", () => {
   });
 
   afterAll(async () => {
+    await prisma.document.deleteMany({ where: { owner: { email } } });
     await prisma.user.deleteMany({ where: { email } });
     await prisma.$disconnect();
   });
@@ -65,6 +66,7 @@ describe("Search API", () => {
         ownerId: (await prisma.user.findUniqueOrThrow({ where: { email } })).id,
         accessLevel: "PUBLIC",
         indexingStatus: "READY",
+        pageIndexDocId: "policy-doc",
       },
     });
 
@@ -96,6 +98,7 @@ describe("Search API", () => {
         ownerId: (await prisma.user.findUniqueOrThrow({ where: { email } })).id,
         accessLevel: "PUBLIC",
         indexingStatus: "READY",
+        pageIndexDocId: "policy-doc-2",
       },
     });
 

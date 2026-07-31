@@ -91,6 +91,51 @@ describe("Documents API", () => {
     expect(res.status).toBe(200);
   });
 
+  it("allows the owner to switch access levels with a workspace", async () => {
+    const workspace = await prisma.workspace.create({
+      data: {
+        name: `Document workspace ${suffix}`,
+        ownerId: (await prisma.user.findUniqueOrThrow({ where: { email: ownerEmail } })).id,
+        members: { create: { userId: (await prisma.user.findUniqueOrThrow({ where: { email: ownerEmail } })).id, role: "ADMIN" } },
+      },
+    });
+
+    const team = await request(app)
+      .patch(`/documents/${privateDocId}`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ accessLevel: "TEAM", workspaceId: workspace.id });
+    expect(team.status).toBe(200);
+    expect(team.body.accessLevel).toBe("TEAM");
+    expect(team.body.workspaceId).toBe(workspace.id);
+
+    const publicDoc = await request(app)
+      .patch(`/documents/${privateDocId}`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ accessLevel: "PUBLIC" });
+    expect(publicDoc.status).toBe(200);
+    expect(publicDoc.body.workspaceId).toBeNull();
+
+    await prisma.workspaceMember.deleteMany({ where: { workspaceId: workspace.id } });
+    await prisma.workspace.delete({ where: { id: workspace.id } });
+  });
+
+  it("allows the owner to edit Markdown content", async () => {
+    const tmpFile = path.join(config.storagePath, `edit-${suffix}.md`);
+    fs.writeFileSync(tmpFile, "before");
+    const created = await prisma.document.create({
+      data: { title: "Editable note", ownerId: (await prisma.user.findUniqueOrThrow({ where: { email: ownerEmail } })).id, sourceType: "MARKDOWN", filePath: tmpFile },
+    });
+
+    const update = await request(app)
+      .patch(`/documents/${created.id}`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ content: "after" });
+    expect(update.status).toBe(200);
+    expect(fs.readFileSync(tmpFile, "utf8")).toBe("after");
+    await prisma.document.delete({ where: { id: created.id } });
+    fs.unlinkSync(tmpFile);
+  });
+
   it("denies an outsider from editing a private document", async () => {
     const res = await request(app)
       .patch(`/documents/${privateDocId}`)
@@ -193,6 +238,12 @@ describe("Documents API", () => {
       .send({ email: outsiderEmail, permission: "EDIT" });
     expect(update.status).toBe(200);
     expect(update.body.permission).toBe("EDIT");
+
+    const access = await request(app)
+      .get(`/documents/${documentId}/access`)
+      .set("Authorization", `Bearer ${outsiderToken}`);
+    expect(access.status).toBe(200);
+    expect(access.body.canEdit).toBe(true);
 
     const permissions = await request(app)
       .get(`/documents/${documentId}/permissions`)
