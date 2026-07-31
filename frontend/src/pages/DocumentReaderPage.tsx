@@ -1,15 +1,30 @@
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { useParams } from "react-router-dom";
 
-import { getDocument, getDocumentContent, reindexDocument } from "../api/documents";
-import type { DocumentSummary } from "../api/documents";
+import { useAuth } from "../auth/AuthContext";
+import {
+  getDocument,
+  getDocumentContent,
+  getDocumentPermissions,
+  revokeDocumentPermission,
+  reindexDocument,
+  setDocumentPermission,
+} from "../api/documents";
+import type { DocumentPermission, DocumentSummary } from "../api/documents";
 import { AccessLevelBadge, IndexingStatusBadge } from "../components/Badges";
 
 export function DocumentReaderPage() {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const [document, setDocument] = useState<DocumentSummary | null>(null);
   const [content, setContent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [permissions, setPermissions] = useState<DocumentPermission[]>([]);
+  const [permissionEmail, setPermissionEmail] = useState("");
+  const [permissionLevel, setPermissionLevel] = useState<"VIEW" | "EDIT">("VIEW");
+  const [permissionError, setPermissionError] = useState<string | null>(null);
+  const [permissionBusy, setPermissionBusy] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -28,6 +43,15 @@ export function DocumentReaderPage() {
     }
   }, [id, document]);
 
+  const isOwner = Boolean(user && document && user.id === document.ownerId);
+
+  useEffect(() => {
+    if (!id || !isOwner) return;
+    getDocumentPermissions(id)
+      .then(setPermissions)
+      .catch(() => setPermissionError("Could not load document permissions."));
+  }, [id, isOwner]);
+
   useEffect(() => {
     if (!id || !document) return;
     if (document.sourceType === "MARKDOWN") {
@@ -44,6 +68,42 @@ export function DocumentReaderPage() {
     if (!id) return;
     await reindexDocument(id);
     getDocument(id).then(setDocument);
+  }
+
+  async function handlePermissionSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!id || !permissionEmail.trim()) return;
+    setPermissionBusy(true);
+    setPermissionError(null);
+    try {
+      const grant = await setDocumentPermission(id, {
+        email: permissionEmail.trim(),
+        permission: permissionLevel,
+      });
+      setPermissions((current) => [
+        ...current.filter((item) => item.userId !== grant.userId),
+        grant,
+      ]);
+      setPermissionEmail("");
+    } catch {
+      setPermissionError("Could not update access. Check the email and try again.");
+    } finally {
+      setPermissionBusy(false);
+    }
+  }
+
+  async function handlePermissionRevoke(userId: string) {
+    if (!id) return;
+    setPermissionBusy(true);
+    setPermissionError(null);
+    try {
+      await revokeDocumentPermission(id, userId);
+      setPermissions((current) => current.filter((item) => item.userId !== userId));
+    } catch {
+      setPermissionError("Could not revoke access. Please try again.");
+    } finally {
+      setPermissionBusy(false);
+    }
   }
 
   return (
@@ -79,6 +139,73 @@ export function DocumentReaderPage() {
           <p className="text-gray-400">No content available.</p>
         )}
       </div>
+
+      {isOwner && (
+        <section className="mt-6 bg-white rounded-lg shadow p-6">
+          <h3 className="text-lg font-semibold text-gray-800">People with direct access</h3>
+          <p className="text-sm text-gray-500 mt-1">
+            Direct access applies in addition to the document&apos;s {document.accessLevel.toLowerCase()} setting.
+          </p>
+
+          <form onSubmit={handlePermissionSubmit} className="mt-4 flex flex-wrap gap-2">
+            <input
+              type="email"
+              value={permissionEmail}
+              onChange={(e) => setPermissionEmail(e.target.value)}
+              placeholder="person@example.com"
+              aria-label="Person email"
+              className="border rounded px-3 py-2 flex-1 min-w-56"
+              disabled={permissionBusy}
+              required
+            />
+            <select
+              value={permissionLevel}
+              onChange={(e) => setPermissionLevel(e.target.value as "VIEW" | "EDIT")}
+              aria-label="Permission level"
+              className="border rounded px-3 py-2"
+              disabled={permissionBusy}
+            >
+              <option value="VIEW">Can view</option>
+              <option value="EDIT">Can edit</option>
+            </select>
+            <button
+              type="submit"
+              disabled={permissionBusy}
+              className="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50"
+            >
+              {permissionBusy ? "Saving..." : "Save access"}
+            </button>
+          </form>
+
+          {permissionError && <p className="text-red-600 text-sm mt-3">{permissionError}</p>}
+          <ul className="mt-4 divide-y">
+            {permissions.map((grant) => (
+              <li key={grant.id} className="py-3 flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-800">{grant.user.name}</p>
+                  <p className="text-xs text-gray-500">{grant.user.email}</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-sm text-gray-600">
+                    {grant.permission === "EDIT" ? "Can edit" : "Can view"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handlePermissionRevoke(grant.userId)}
+                    disabled={permissionBusy}
+                    className="text-sm text-red-600 hover:underline disabled:opacity-50"
+                  >
+                    Revoke
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {permissions.length === 0 && (
+            <p className="text-sm text-gray-500 mt-4">No one has direct access yet.</p>
+          )}
+        </section>
+      )}
     </div>
   );
 }

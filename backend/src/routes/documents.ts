@@ -8,7 +8,14 @@ import { z } from "zod";
 import { config } from "../config";
 import { prisma } from "../db";
 import { AuthenticatedRequest, requireAuth } from "../middleware/auth";
-import { canEditDocument, canViewDocument, getAccessibleDocumentIds } from "../services/permissions";
+import {
+  canEditDocument,
+  canViewDocument,
+  getAccessibleDocumentIds,
+  listDocumentPermissions,
+  revokeDocumentPermission,
+  upsertDocumentPermission,
+} from "../services/permissions";
 import { indexDocument } from "../services/pageIndexClient";
 
 export const documentsRouter = Router();
@@ -156,6 +163,73 @@ documentsRouter.get("/:id/content", async (req: AuthenticatedRequest, res) => {
   }
 
   res.json({ content: fs.readFileSync(document.filePath, "utf-8") });
+});
+
+documentsRouter.get("/:id/permissions", async (req: AuthenticatedRequest, res) => {
+  const result = await listDocumentPermissions(req.user!.id, req.params.id);
+  if (result.status === "not_found") {
+    res.status(404).json({ error: "Document not found" });
+    return;
+  }
+  if (result.status === "forbidden") {
+    res.status(403).json({ error: "Only the document owner can manage permissions" });
+    return;
+  }
+  res.json(result.permissions);
+});
+
+const documentPermissionSchema = z.object({
+  email: z.string().email(),
+  permission: z.enum(["VIEW", "EDIT"]),
+});
+
+documentsRouter.put("/:id/permissions", async (req: AuthenticatedRequest, res) => {
+  const parsed = documentPermissionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+
+  const result = await upsertDocumentPermission(
+    req.user!.id,
+    req.params.id,
+    parsed.data.email,
+    parsed.data.permission,
+  );
+  if (result.status === "not_found") {
+    res.status(404).json({ error: "Document not found" });
+    return;
+  }
+  if (result.status === "forbidden") {
+    res.status(403).json({ error: "Only the document owner can manage permissions" });
+    return;
+  }
+  if (result.status === "user_not_found") {
+    res.status(404).json({ error: "User with that email not found" });
+    return;
+  }
+  if (result.status === "owner") {
+    res.status(400).json({ error: "The owner already has full access" });
+    return;
+  }
+  res.status(200).json(result.grant);
+});
+
+documentsRouter.delete("/:id/permissions/:userId", async (req: AuthenticatedRequest, res) => {
+  const result = await revokeDocumentPermission(req.user!.id, req.params.id, req.params.userId);
+  if (result.status === "not_found") {
+    res.status(404).json({ error: "Document not found" });
+    return;
+  }
+  if (result.status === "forbidden") {
+    res.status(403).json({ error: "Only the document owner can manage permissions" });
+    return;
+  }
+  if (result.status === "grant_not_found") {
+    res.status(404).json({ error: "Permission grant not found" });
+    return;
+  }
+  res.status(204).send();
 });
 
 documentsRouter.post("/:id/reindex", async (req: AuthenticatedRequest, res) => {

@@ -162,4 +162,52 @@ describe("Documents API", () => {
 
     expect(res.status).toBe(400);
   });
+
+  it("allows only the owner to grant and revoke document permissions", async () => {
+    const createRes = await request(app)
+      .post("/documents")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ title: "Permission-managed doc" });
+    const documentId = createRes.body.id as string;
+
+    const outsiderList = await request(app)
+      .get(`/documents/${documentId}/permissions`)
+      .set("Authorization", `Bearer ${outsiderToken}`);
+    expect(outsiderList.status).toBe(403);
+
+    const grant = await request(app)
+      .put(`/documents/${documentId}/permissions`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ email: outsiderEmail, permission: "VIEW" });
+    expect(grant.status).toBe(200);
+    expect(grant.body.permission).toBe("VIEW");
+
+    const accessible = await request(app)
+      .get(`/documents/${documentId}`)
+      .set("Authorization", `Bearer ${outsiderToken}`);
+    expect(accessible.status).toBe(200);
+
+    const update = await request(app)
+      .put(`/documents/${documentId}/permissions`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ email: outsiderEmail, permission: "EDIT" });
+    expect(update.status).toBe(200);
+    expect(update.body.permission).toBe("EDIT");
+
+    const permissions = await request(app)
+      .get(`/documents/${documentId}/permissions`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(permissions.status).toBe(200);
+    expect(permissions.body).toHaveLength(1);
+
+    const revoke = await request(app)
+      .delete(`/documents/${documentId}/permissions/${permissions.body[0].userId}`)
+      .set("Authorization", `Bearer ${ownerToken}`);
+    expect(revoke.status).toBe(204);
+
+    const inaccessible = await request(app)
+      .get(`/documents/${documentId}`)
+      .set("Authorization", `Bearer ${outsiderToken}`);
+    expect(inaccessible.status).toBe(403);
+  });
 });

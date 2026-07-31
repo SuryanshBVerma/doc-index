@@ -17,6 +17,14 @@ export interface DocumentSummary {
   createdAt: string;
 }
 
+export interface DocumentPermission {
+  id: string;
+  userId: string;
+  permission: "VIEW" | "EDIT";
+  createdAt: string;
+  user: { id: string; email: string; name: string };
+}
+
 export async function listDocuments(): Promise<DocumentSummary[]> {
   const res = await apiClient.get("/documents");
   return res.data;
@@ -34,6 +42,23 @@ export async function reindexDocument(id: string): Promise<void> {
 export async function getDocumentContent(id: string): Promise<string> {
   const res = await apiClient.get(`/documents/${id}/content`);
   return res.data.content;
+}
+
+export async function getDocumentPermissions(id: string): Promise<DocumentPermission[]> {
+  const res = await apiClient.get(`/documents/${id}/permissions`);
+  return res.data;
+}
+
+export async function setDocumentPermission(
+  id: string,
+  payload: { email: string; permission: "VIEW" | "EDIT" },
+): Promise<DocumentPermission> {
+  const res = await apiClient.put(`/documents/${id}/permissions`, payload);
+  return res.data;
+}
+
+export async function revokeDocumentPermission(id: string, userId: string): Promise<void> {
+  await apiClient.delete(`/documents/${id}/permissions/${userId}`);
 }
 
 export async function createDocument(payload: {

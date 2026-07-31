@@ -1,4 +1,4 @@
-import { Document, WorkspaceMember } from "@prisma/client";
+import { Document, DocumentPermissionLevel, WorkspaceMember } from "@prisma/client";
 
 import { prisma } from "../db";
 
@@ -52,4 +52,66 @@ export async function getAccessibleDocumentIds(userId: string): Promise<string[]
   });
 
   return documents.map((d) => d.id);
+}
+
+export async function listDocumentPermissions(ownerId: string, documentId: string) {
+  const document = await prisma.document.findUnique({
+    where: { id: documentId },
+    select: { id: true, ownerId: true },
+  });
+  if (!document) return { status: "not_found" as const };
+  if (document.ownerId !== ownerId) return { status: "forbidden" as const };
+
+  const permissions = await prisma.documentPermission.findMany({
+    where: { documentId },
+    include: { user: { select: { id: true, email: true, name: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  return { status: "ok" as const, permissions };
+}
+
+export async function upsertDocumentPermission(
+  ownerId: string,
+  documentId: string,
+  email: string,
+  permission: DocumentPermissionLevel,
+) {
+  const document = await prisma.document.findUnique({
+    where: { id: documentId },
+    select: { id: true, ownerId: true },
+  });
+  if (!document) return { status: "not_found" as const };
+  if (document.ownerId !== ownerId) return { status: "forbidden" as const };
+
+  const user = await prisma.user.findUnique({
+    where: { email: email.toLowerCase() },
+    select: { id: true, email: true, name: true },
+  });
+  if (!user) return { status: "user_not_found" as const };
+  if (user.id === ownerId) return { status: "owner" as const };
+
+  const grant = await prisma.documentPermission.upsert({
+    where: { documentId_userId: { documentId, userId: user.id } },
+    update: { permission },
+    create: { documentId, userId: user.id, permission },
+    include: { user: { select: { id: true, email: true, name: true } } },
+  });
+  return { status: "ok" as const, grant };
+}
+
+export async function revokeDocumentPermission(ownerId: string, documentId: string, userId: string) {
+  const document = await prisma.document.findUnique({
+    where: { id: documentId },
+    select: { id: true, ownerId: true },
+  });
+  if (!document) return { status: "not_found" as const };
+  if (document.ownerId !== ownerId) return { status: "forbidden" as const };
+
+  const permission = await prisma.documentPermission.findUnique({
+    where: { documentId_userId: { documentId, userId } },
+  });
+  if (!permission) return { status: "grant_not_found" as const };
+
+  await prisma.documentPermission.delete({ where: { id: permission.id } });
+  return { status: "ok" as const };
 }
